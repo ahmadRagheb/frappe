@@ -10,14 +10,26 @@ class PrintPage(TemplatePage):
 
 	def can_render(self):
 		parts = self.path.split("/", 1)
-		if len(parts) != 2 or not frappe.db.exists("DocType", parts[0], True):
+		if len(parts) != 2:
 			return False
 
+		# db lookups are case insensitive, so use the doctype name as stored in the db,
+		# the controller can only be imported using the exact name
+		doctype = frappe.db.get_value("DocType", parts[0], ("name", "is_virtual"), as_dict=True, cache=True)
+		if not doctype:
+			return False
+
+		# don't claim the route if the document doesn't exist, let it render a 404 instead
+		# of failing while building the print view (virtual doctypes have no table to check)
+		if not doctype.is_virtual and not frappe.db.exists(doctype.name, parts[1], True):
+			return False
+
+		self.doctype = doctype.name
+		self.docname = parts[1]
 		return True
 
 	def render(self):
-		parts = self.path.split("/", 1)
-		frappe.form_dict.doctype = parts[0]
-		frappe.form_dict.name = parts[1]
+		frappe.form_dict.doctype = self.doctype
+		frappe.form_dict.name = self.docname
 		self.set_standard_path("printview")
 		return super().render()
